@@ -8,7 +8,6 @@ The repository is organized as follows:
 .
 ├── 1_phenotyping    # Snakemake workflow and outputs for colour pattern analyses
 ├── 2_popgen         # Snakemake workflow and outputs for genetic analysis
-├── data             # Data
 ├── figures          # Figures
 ├── metadata         # Metadata, including sample information
 └── scripts          # Helper and plotting scripts
