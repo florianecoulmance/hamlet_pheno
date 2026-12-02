@@ -9,9 +9,14 @@ The repository is organized as follows:
 ├── 1_phenotyping    # Snakemake workflow and outputs for colour pattern analyses
 ├── 2_popgen         # Snakemake workflow and outputs for genetic analysis
 ├── figures          # Figures
+├── images           # Pre-processed fish images used for colour pattern analyses
 ├── metadata         # Metadata, including sample information
 └── scripts          # Helper and plotting scripts
 ```
+
+## Image Processing
+
+The `images/` folder contains the pre-processed images used for the phenotypic analyses. These images are therefore not raw photographs. They have already undergone the colour correction and alignment steps described in Methods 2.a.ii of the manuscript, following [Coulmance et al. (2024)](https://onlinelibrary.wiley.com/doi/abs/10.1111/mec.17047). These pre-processed images serve as input for the colour pattern pipeline (`1_phenotyping/`).
 
 ### Code Language and File Extensions
 
