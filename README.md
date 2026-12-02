@@ -12,6 +12,7 @@ The repository is organized as follows:
 ├── figures          # Figures
 ├── metadata         # Metadata, including sample information
 └── scripts          # Helper and plotting scripts
+```
 
 ### Code Language and File Extensions
 
