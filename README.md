@@ -22,10 +22,11 @@ Scripts in this repository use the following programming languages, as indicated
 
 ## Usage Notes
 
-This repository serves to document the **parameters and procedures** used in the analyses presented in the paper. However, re-running the code may not be straightforward for users on different systems, due to the following reasons:
+This repository serves to document the **parameters and procedures** used in the analyses presented in the paper. However, re-running the code may not be straightforward for users on different systems, due to the following reasons: 
+1. **Paths**: Most file paths are system-specific and if you work on a different system you might have to change paths for Snakemake workflows.
+2. **Dataset and File Names**: Some dataset and file names have changed over the course of the project, and occasionally older names may still appear in some scripts, especially for VCF files.
+3. **Prerequisite Files**: Providing prerequisite files may have been overlooked in individual cases. Please contact the corresponding author to request any missing files.
 
-- The code was developed over several years by different authors and executed on various systems.
-- Code blocks were often run as **sequential Slurm scripts** with manual checks between steps, and were not designed to work as continuously automated workflows.
 
 ## Acknowledgments
 
