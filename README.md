@@ -1,5 +1,3 @@
-# README – Code and data package
-
 This repository contains data and code used for the manuscript titled **"Phenotypic divergence, genetic differentiation and reproductive isolation: insights from the  hamlets"** by Coulmance, et al.. Larger datasets are available in the accompanying folders: **Dryad repository** [DOI 10.5061/dryad.gxd2547z7](https://doi.org/10.5061/dryad.gxd2547z7) for VCF files and **Pangea repository** [doi.pangaea.de/10.1594/PANGAEA.974433]([doi.pangaea.de/10.1594/PANGAEA.974433](https://doi.pangaea.de/10.1594/PANGAEA.974433). The raw sequencing data can be found at the [European Nucleotide Archive](https://www.ebi.ac.uk/ena/browser/home) under the project accession numbers PRJEB75494, PRJEB74501, and PRJEB76552.
 
 ## Repository Structure
