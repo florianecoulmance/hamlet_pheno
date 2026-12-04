@@ -1,14 +1,37 @@
 # by: Floriane Coulmance: 07/11/2025
-# usage:
-# Rscript FigS1-S2.R 
+#
+# PURPOSE:
+# Generate supplementary Figures S1 and S2 showing the geographic
+# distribution of phenotypic and genotypic sampling across species
+# and sampling locations.
+#
+# FIGURE S1: Phenotypic sampling overview.
+# FIGURE S2: Genotypic sampling overview.
+#
+# USAGE:
+# Rscript FigS1-S2.R
+#
+# INPUTS:
+# - Species colour information and logos.
+# - Geographic location colour information.
+# - Phenotypic metadata (.csv file).
+# - Genotypic sample names (.txt file).
+#
+# OUTPUTS:
+# - FigS1_pSampling.png
+# - FigS2_gSampling.png
 #___________________________________________________________________
 
-# Clear the work space
+
+# Start with a clean R environment.
 rm(list = ls())
 
 
-# new libraries
-source("scripts/R/helper_functions.R")
+# Load the helper functions used throughout this script, followed by the
+# packages required for data manipulation and plotting.
+# Helper functions are sourced relative to the working directory. If running
+# this script manually, make sure the working directory makes this path valid.
+source("../scripts/R/helper_functions.R")
 library(dplyr)
 library(data.table)
 library(tidyverse)
@@ -31,14 +54,26 @@ library(ggimage)
 # ############################
 # CONFIG
 # ############################
+# The paths below can be supplied by Snakemake as command-line arguments.
+# Defaults are provided for running the script manually from the project
+# directory. If your repository has a different layout, update these defaults
+# or pass the corresponding command-line arguments.
 
 # ============================================================
-# Parse command line arguments from Snakemake
+# Read command-line options. get_arg() is defined in helper_functions.R.
+# Arguments allow the same script to run on different machines/directories
+# without editing the paths throughout the script.
 # ============================================================
 args <- commandArgs(trailingOnly = TRUE)
 
 # ============================================================
-# Paths passed from Snakemake
+# Input/output locations:
+# - figure_path:     destination for the final figure PNG files
+# - logos_path:      species logos used in plot legends
+# - spec_colors:     species metadata and colour definitions
+# - geo_colors:      location metadata and colour definitions
+# - pheno_meta       phenotypic samples metadata (.csv file).
+# - geno_names       genotypic sample names (.txt file).
 # ============================================================
 base_path      <- get_arg("--base_path", ".")
 figure_path     <- get_arg("--figure_path", file.path(base_path, "figures"))
@@ -49,7 +84,8 @@ pheno_meta      <- get_arg("--pheno_meta", file.path(base_path, "metadata/pheno_
 geno_names      <- get_arg("--geno_names", file.path(base_path, "metadata/geno_names.txt"))
 
 # ============================================================
-# Print summary for debugging
+# Print the resolved paths. This is useful for checking that Snakemake (or
+# a manual run) is pointing to the expected input and output directories.
 # ============================================================
 cat("---- CONFIG ----\n")
 cat("base_path:      ", base_path, "\n")
@@ -63,16 +99,22 @@ cat("-----------------\n")
 
 
 # ############################
-# ANALYSIS
+# LOAD METADATA
 # ############################
-
+# Read species information and associate each species with its logo.
+# The location table supplies location names/colours for plotting.
 species_info <- add_species_logos(spec_colors, logos_path)
 head(species_info)
 geo_table <- read.delim(geo_colors, sep="\t", header=TRUE, stringsAsFactors = FALSE, check.names = FALSE)
 head(geo_table)
 
 
-# Read metadata and extract geo/spec
+# ############################
+# PREPARE PHENOTYPIC DATA
+# ############################
+# Read phenotypic metadata and extract species and geographic location
+# codes from sample labels. The extraction positions depend on the
+# sample naming convention, so check these positions if sample names change.
 pheno_dat <- read.csv(pheno_meta, header = TRUE) %>%
   mutate(
     geo = case_when(
@@ -92,6 +134,18 @@ pheno_dat <- read.csv(pheno_meta, header = TRUE) %>%
     )
   )
 
+
+# ############################
+# PREPARE GENOTYPIC DATA
+# ############################
+# Read genotypic sample names and extract the sample identifier, species
+# code and geographic location code from each sample name.
+# The extraction positions assume the existing genotypic sample naming
+# convention:
+# - SampleID: sample identifier.
+# - spec: species code.
+# - geo: geographic location code.
+# The specified species codes are excluded from the genotypic dataset.
 geno_dat <- read_lines(geno_names) %>%
   as_tibble() %>% 
   rename(Sample = value) %>%
@@ -103,16 +157,40 @@ geno_dat <- read_lines(geno_names) %>%
   filter(!(spec %in% c("tor", "tab", "tig")))
 
 
-# List of datasets and options
+# ############################
+# DATASETS TO PROCESS
+# ############################
+# Each entry links a dataset identifier to its corresponding metadata
+# and plotting parameters.
+#
+# data:
+#   Phenotypic or genotypic dataset to process.
+#
+# label_col:
+#   Column used to identify geographic locations in the plotting functions.
+#
+# radius_factor:
+#   Scaling factor controlling the size of the pie charts on the maps.
+#
+# To change the datasets or map settings, update this list.
 datasets <- list(
   pheno = list(data = pheno_dat, label_col = "Locations", radius_factor = 0.9),
   geno  = list(data = geno_dat, label_col = "Locations", radius_factor = 0.9)
 )
 
-# Initialize results list
+
+# ############################
+# GENERATE PLOTS
+# ############################
+# Loop through the phenotypic and genotypic datasets.
+# For each dataset, generate:
+# 1. A tally plot showing the number of samples per species and location.
+# 2. A geographic map showing the sampling distribution using pie charts.
+
+# Create a results list. Each dataset's plots are stored here and reused
+# when assembling Figures S1 and S2.
 results <- list()
 
-# Loop through datasets and generate plots
 for(name in names(datasets)) {
 
     #-----------------------------------
@@ -128,10 +206,11 @@ for(name in names(datasets)) {
     tally <- plot_species_geo_overview(dat, species_info, geo_table)
     
     #-----------------------------------
-    # Shape data for mapping
+    # Prepare data for geographic mapping
     #-----------------------------------
     dcast_dat <- make_summary_by_location(dat, geo_table, radius_factor)
     print(dcast_dat)
+
     #-----------------------------------
     # Plot sample map
     #-----------------------------------
@@ -142,7 +221,8 @@ for(name in names(datasets)) {
     )
 
     #-----------------------------------
-    # Store outputs
+    # Keep all outputs together under the dataset identifier. The final figure
+    # sections retrieve the relevant plots from this list.
     #-----------------------------------
     results[[name]] <- list(
     p_tally = tally,
@@ -150,14 +230,27 @@ for(name in names(datasets)) {
   )
 }
 
-# ############################
-# FINAL PLOTS
-# ############################
 
-########## FIGURE S1 ###################
+
+# ############################
+# ASSEMBLE AND SAVE FIGURES
+# ############################
+# Combine the tally and map for each dataset.
+# Each figure contains two panels:
+# (a) Tally by species and location.
+# (b) Map of sampling locations with pie charts indicating species sampled.
+#
+# Figure dimensions and resolution can be adjusted in the ggsave() calls.
+
+
+########## FIGURE S1 ############
+# Retrieve the phenotypic sampling overview tally and geographic map.
+# Add panel labels (a) and (b), respectively.
 pheno_t <- results[["pheno"]][["p_tally"]] %>% annotate_figure(., top = text_grob("(a)", color = "black", face = "bold", size = 30, x = unit(0, "lines"), vjust=0, hjust=0))
 pheno_m <- results[["pheno"]][["p_map"]] %>% annotate_figure(., top = text_grob("(b)", color = "black", face = "bold", size = 30, x = unit(0, "lines"), vjust=0, hjust=0))
 
+# Arrange both panels vertically and save the final figure.
+# The heights argument controls the relative space allocated to each panel.
 figureS1 <- ggarrange(NULL, pheno_t, pheno_m, ncol = 1, nrow = 3, heights = c(0.05, 14, 12))
 
 ggsave(filename = file.path(figure_path, "FigS1_pSampling.png"),
@@ -169,7 +262,9 @@ ggsave(filename = file.path(figure_path, "FigS1_pSampling.png"),
   type = "cairo-png" # smoother text rendering, smaller file
 )
 
-########## FIGURE S2 ###################
+########## FIGURE S2 ############
+# Retrieve the genotypic sampling overview and geographic map.
+# Add panel labels (a) and (b), respectively.
 geno_t <- results[["geno"]][["p_tally"]] %>% annotate_figure(., top = text_grob("(a)", color = "black", face = "bold", size = 30, x = unit(0, "lines"), vjust=0, hjust=0))
 geno_m <- results[["geno"]][["p_map"]] %>% annotate_figure(., top = text_grob("(b)", color = "black", face = "bold", size = 30, x = unit(0, "lines"), vjust=0, hjust=0))
 

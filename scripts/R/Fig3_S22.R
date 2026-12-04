@@ -1,13 +1,31 @@
 # by: Floriane Coulmance: 16/08/2024
-# usage:
-# Rscript Fig4_S21.R 
+#
+# PURPOSE
+# Analyse phenotypic divergence, genetic differentiation and
+# prezygotic reproductive isolation (RI) between species.
+# The script reads phenotypic PCA results, pairwise FST estimates
+# and assortative mating data, then combines these measures to
+# examine their relationships at the Greater Caribbean 
+# (all species and locations) scale and within locations.
+# It generates three-dimensional representations of the
+# speciation hypercube and correlation figures.
+#
+# USAGE
+# Run through the project workflow or directly with:
+#   Rscript Fig3_S22.R
+#
+# The helper_functions.R file and all input files must be available
+# in the directory structure defined in the CONFIG section below.
 #___________________________________________________________________
 
 
-# Clear the work space
+# Start with a clean R environment
 rm(list = ls())
 
 
+# Load the project-specific helper functions and the packages used
+# for genotype processing, statistical analyses and figure assembly.
+# The helper functions are sourced relative to the working directory.
 # new libraries
 source("../scripts/R/helper_functions.R")
 library(smartsnp)
@@ -42,19 +60,38 @@ library(gridGraphics)
 library(magick)
 library(gtable)
 
+
 # ############################
 # CONFIG
 # ############################
+# Define the project directories and input files used throughout the
+# analysis. Update base_path if the project is moved to another location.
 
-
+# ============================================================
+# Read command-line options. get_arg() is defined in helper_functions.R.
+# Arguments allow the same script to run on different machines/directories
+# without editing the paths throughout the script.
 # ============================================================
 # Parse command line arguments from Snakemake
 # ============================================================
 args <- commandArgs(trailingOnly = TRUE)
 
-
 # ============================================================
-# Paths passed from Snakemake
+# Input/output locations:
+# - base_path:          project root directory
+# - figure_path:        destination for the generated figures
+# - path_phenotypes:    directory containing phenotypic PCA results
+# - path_genotypes_all: directory containing combined genotype results
+# - path_genotypes_loc: directory containing location-level genotype results
+# - fst_all_file:       global pairwise FST results
+# - fst_loc_file:       location-level pairwise FST results
+# - association_file:   assortative mating data
+# - transect_file:      species abundance/count data
+# - logos_path:         species logos used in plots
+# - spec_colors:        species metadata and colour definitions
+# - geo_colors:         geographic metadata and colour definitions
+# ============================================================
+# Paths passed manually
 # ============================================================
 base_path      <- "/Users/fcoulman/Desktop/hamlet_pheno/3_CHAPTER3/hamlet_pheno/"
 figure_path     <- file.path(base_path, "figures")
@@ -69,7 +106,7 @@ logos_path      <- file.path(base_path, "metadata/logos_hamlet")
 spec_colors     <- file.path(base_path, "metadata/species_colors.tsv")
 geo_colors      <- file.path(base_path, "metadata/locations_colors.tsv")
 
-
+# Create the figure directory if it does not already exist.
 if (!dir.exists(figure_path)) {
   dir.create(
     figure_path,
@@ -77,7 +114,9 @@ if (!dir.exists(figure_path)) {
   )
 }
 
-
+# ============================================================
+# Print the resolved paths. This is useful for checking that Snakemake (or
+# a manual run) is pointing to the expected input and output directories.
 # ============================================================
 # Print summary for debugging
 # ============================================================
@@ -94,22 +133,26 @@ cat("geo_colors:     ", geo_colors, "\n")
 cat("-----------------\n")
 
 
-# ============================================================
-# GENERAL SETTINGS
-# ============================================================
-n_perm <- 10000
-seed <- 123
-
+# ############################
+# LOAD METADATA
+# ############################
+# Load species and geographic metadata for use in the analyses and plots.
 species_info <- add_species_logos(spec_colors, logos_path)
 # head(species_info)
 geo_table <- read.delim(geo_colors, sep="\t", header=TRUE, stringsAsFactors = FALSE, check.names = FALSE)
 # head(geo_table)
 
-
+# ############################
+# PHENOTYPIC DIVERGENCE
+# ############################
+# Identify the available phenotypic PCA files and select the datasets
+# used in the analysis. Calculate pairwise phenotypic distances using
+# both the Euclidean distance and LDA-based approaches.
 message("\n========================================")
-message("PHENOTYPE ANALYSIS")
+message("PHENOTYPIC DIVERGENCE")
 message("========================================")
 
+# Identify all phenotype PCA files in the input directory.
 pheno_files <- list.files(
   path = path_phenotypes,
   pattern = "_PCs\\.csv$",
@@ -117,6 +160,7 @@ pheno_files <- list.files(
   full.names = TRUE
 )
 
+# Stop the analysis if no phenotype PCA files are available.
 if (length(pheno_files) == 0) {
   stop(
     "No phenotype PCA files found in: ",
@@ -128,15 +172,16 @@ message(
   "Phenotype files found: ",
   length(pheno_files)
 )
+# print(pheno_files)
 
-print(pheno_files)
-
+# Extract the dataset identifiers, geographic location codes and
+# analysis levels from the phenotype PCA filenames.
 pheno_info <- tibble(
-  file = pheno_files,
+    file = pheno_files,
   
-  dataset = basename(file) %>%
+    dataset = basename(file) %>%
     str_remove("_PCs\\.csv$")
-) %>%
+  ) %>%
   mutate(
     location_code = str_extract(
       dataset,
@@ -160,10 +205,10 @@ pheno_info <- tibble(
       "lab_571_left_noflash"
     )
   )
+# print(pheno_info$level)
 
-
-print(pheno_info$level)
-
+# Initialise lists to store the pairwise phenotypic distances
+# calculated for each dataset using the two approaches.
 pheno_distances <- vector(
   "list",
   nrow(pheno_info)
@@ -174,6 +219,9 @@ pheno_distances_lda <- vector(
   nrow(pheno_info)
 )
 
+# Calculate pairwise phenotypic distances for each selected dataset.
+# Both the Euclidean distance and LDA-based methods use the corresponding PCA
+# file, dataset identifier, analysis level and metadata.
 for (i in seq_len(nrow(pheno_info))) {
   
   message(
@@ -204,18 +252,28 @@ for (i in seq_len(nrow(pheno_info))) {
     )
 }
 
+# The Euclidean distance results are retained as a list.
 # pheno_distances <- bind_rows(
 #   pheno_distances
 # )
 
+# Combine the LDA-based pairwise distances from each dataset
+# into a single data frame.
 pheno_distances_lda <- bind_rows(
   pheno_distances_lda
 )
 
 
+# ############################
+# GENETIC DIFFERENTIATION (FST)
+# ############################
+# Read and combine the location-level and global pairwise FST results.
+# The helper function standardises the input tables and prepares the
+# genetic differentiation data for subsequent comparisons.
 message("\n========================================")
-message("GENOTYPE ANALYSIS")
+message("GENETIC DIFFERENTIATION (FST)")
 message("========================================")
+
 geno_distances_fst <- read_fst_tables(
   s4_file = fst_loc_file,
   s5_file = fst_all_file,
@@ -224,10 +282,18 @@ geno_distances_fst <- read_fst_tables(
 )
 
 
+# ############################
+# PREZYGOTIC REPRODUCTIVE ISOLATION
+# ############################
+# Calculate prezygotic reproductive isolation (RI) from assortative mating data.
+# Observed spawning pairings are compared with expected pairings based
+# on species abundances, both globally and within individual locations.
 message("\n========================================")
-message("ASSOCIATION / RI ANALYSIS")
+message("PREZYGOTIC REPRODUCTIVE ISOLATION")
 message("========================================")
 
+# Read species abundance/count data and convert the relevant columns
+# to the appropriate data types.
 transect <- read.csv(
   transect_file,
   stringsAsFactors = FALSE
@@ -238,6 +304,7 @@ transect <- read.csv(
     count = as.numeric(count)
   )
 
+# Read assortative mating data and standardise the column types.
 association <- read.csv(
   association_file,
   stringsAsFactors = FALSE
@@ -249,6 +316,7 @@ association <- read.csv(
     spawning = as.numeric(spawning)
   )
 
+# Identify the locations represented in the association dataset.
 locations <- sort(
   unique(
     association$Location
@@ -256,6 +324,12 @@ locations <- sort(
 )
 
 
+# ------------------------------------------------------------
+# Greater Caribbean scale (all locations)
+# prezygotic reproductive isolation
+# ------------------------------------------------------------
+# Aggregate observed spawning pairings across all locations and
+# calculate the relative abundance of each species in the full dataset.
 association_global <- association %>%
   group_by(
     species1,
@@ -269,6 +343,7 @@ association_global <- association %>%
     .groups = "drop"
   )
 
+# Calculate the total abundance and relative proportion of each species.
 global_species_counts <- transect %>%
   group_by(species) %>%
   summarise(
@@ -279,6 +354,8 @@ global_species_counts <- transect %>%
     proportion = count / sum(count)
   )
 
+# Estimate Greater Caribbean prezygotic reproductive isolation by comparing observed and
+# expected spawning pairings based on species abundances.
 RI_global <- calculate_global_RI(
   association_global,
   global_species_counts,
@@ -288,7 +365,10 @@ RI_global <- calculate_global_RI(
   species_col = "species",
   species_count_col = "count")
 
-
+# Standardise Greater Caribbean prezygotic RI results:
+# Extract the observed and expected pairings and the prezygotic RI estimate.
+# Add the species and Greater Caribbean dataset identifiers to facilitate
+# merging with the phenotype and genotype datasets.
 asso_RI_global <- RI_global$results %>%
   select(
     species1,
@@ -305,12 +385,20 @@ asso_RI_global <- RI_global$results %>%
     Location = "all"
   )
 
+# Retain the global species proportions for subsequent use.
 asso_prop_global <- RI_global$species_proportions %>%
   mutate(
     level = "all",
     Location = "all"
   )
-  
+
+
+# ------------------------------------------------------------
+# Within location
+# prezygotic reproductive isolation
+# ------------------------------------------------------------
+# Initialise lists to store RI estimates and species proportions
+# calculated independently for each location.
 asso_RI_location <- vector(
   "list",
   length(locations)
@@ -321,8 +409,8 @@ asso_prop_location <- vector(
   length(locations)
 )
 
-for (i in seq_along(locations)) {
-  
+# Calculate reproductive isolation separately for each location.
+for (i in seq_along(locations)) { 
   loc <- locations[i]
   
   message(
@@ -334,11 +422,9 @@ for (i in seq_along(locations)) {
     loc
   )
   
-  
-  # --------------------------------------------------------
-  # Extract this location
-  # --------------------------------------------------------
-  
+  # Extract location-specific data
+  # Select the observed spawning pairings and species abundances
+  # corresponding to the current location.
   pairing_table <- association %>%
     filter(
       Location == loc
@@ -351,8 +437,7 @@ for (i in seq_along(locations)) {
     rename(
       count = spawning
     )
-  
-  print(pairing_table)
+  # print(pairing_table)
   
   species_counts <- transect %>%
     filter(
@@ -361,14 +446,11 @@ for (i in seq_along(locations)) {
     mutate(
       proportion = count / sum(count)
     )
-
-  print(species_counts)
+  # print(species_counts)
   
-  
-  # --------------------------------------------------------
-  # Run RI permutation
-  # --------------------------------------------------------
-  
+  # Calculate location-specific RI
+  # Compare the observed spawning pairings with the expected pairings
+  # based on the relative abundance of species at this location.
   RI <- calculate_global_RI(
     pairing_table,
     species_counts,
@@ -377,13 +459,11 @@ for (i in seq_along(locations)) {
     spawning_count_col = "count",
     species_col = "species",
     species_count_col = "count")
-
-  print(RI$results)
+  # print(RI$results)
   
-  # --------------------------------------------------------
-  # Standardise output
-  # --------------------------------------------------------
-  
+  # Standardise location-level RI results
+  # Extract the RI estimates and species proportions, then add the
+  # corresponding location identifier and analysis level.
   asso_RI_location[[i]] <-
     RI$results %>%
     select(
@@ -410,6 +490,11 @@ for (i in seq_along(locations)) {
 }
 
 
+# ------------------------------------------------------------
+# Combine global and location-level prezygotic RI estimates
+# ------------------------------------------------------------
+# Merge all RI results into a single data frame and standardise
+# the geographic name used for Bocas del Toro.
 asso_RI <- bind_rows(
   asso_RI_global,
   bind_rows(
@@ -422,21 +507,35 @@ asso_RI <- bind_rows(
   )
 )
 
+# Filter this pair a-posteriori because of not enough data points (observations)
 asso_RI %>% filter(species1 == "aberrans", species2 == "puella")
 
-# Within-species RI
+
+# ------------------------------------------------------------
+# Separate within-species and between-species prezygotic RI
+# ------------------------------------------------------------
+# Extract prezygotic RI estimates for pairings involving individuals of the
+# same species (within-species) and different species (between-species).
+
+# Within-species prezygotic RI
 RI_within <- asso_RI %>%
   group_by(level, Location) %>%
   filter(species1 == species2) %>%
   select(species = species1, RI_within = distance_asso)
 
-# Between-species RI
+# Between-species prezygotic RI
 RI_between <- asso_RI %>%
   group_by(level, Location) %>%
   filter(species1 != species2) %>%
   select(species1, species2, RI_between = distance_asso)
 
-# Calculate mean RI for each inter-species pair
+
+# ------------------------------------------------------------
+# Calculate mean prezygotic RI for inter-species pairs
+# ------------------------------------------------------------
+# Combine the within-species prezygotic RI of each species with the corresponding
+# between-species prezygotic RI. Calculate the mean of these three components
+# to obtain an overall prezygotic RI estimate for each inter-species pair.
 RI_inter_species <- RI_between %>%
   left_join(
     RI_within %>% rename(species1 = species, RI_species1 = RI_within),
@@ -450,6 +549,8 @@ RI_inter_species <- RI_between %>%
     RI_mean = (RI_species1 + RI_species2 + RI_between) / 3
   )
 
+# Exclude the global and Jamaica - Guna Yala results, rename the prezygotic
+# RI components and retain the variables required for subsequent analyses.
 RI_inter_species <- RI_inter_species %>%
   filter(!(Location %in% c("all", "Jamaica - Guna Yala"))) %>%
   rename(RI = RI_mean,
@@ -459,6 +560,7 @@ RI_inter_species <- RI_inter_species %>%
   ungroup() %>%
   select(Location, species1, species2, RI, component_species1, component_species2, component_inter)
 
+# Export the inter-species RI estimates as supplementary Table S8.
 # write.xlsx(RI_inter_species, file.path(figure_path, "TableS8.xlsx"))
 # writeLines(
 #   knitr::kable(
@@ -474,12 +576,15 @@ RI_inter_species <- RI_inter_species %>%
 #   )
 # )
 
+# Prepare the observed and expected spawning pairings for supplementary
+# Table S9, excluding the global and Jamaica - Guna Yala results.
 asso_RI <- asso_RI %>% filter(!(Location %in% c("all", "Jamaica - Guna Yala"))) %>%
   rename(observed_pairing = observed,
          expected_pairing = expected) %>%
   ungroup() %>%
   select(Location, species1, species2, expected_pairing, observed_pairing)
 
+# Export the observed and expected spawning pairings as supplementary Table S9.
 # write.xlsx(asso_RI, file.path(figure_path, "TableS9.xlsx"))
 # writeLines(
 #   knitr::kable(
@@ -496,10 +601,16 @@ asso_RI <- asso_RI %>% filter(!(Location %in% c("all", "Jamaica - Guna Yala"))) 
 # )
 
 
+# ------------------------------------------------------------
+# Prepare RI data for integration with phenotype and genotype results
+# ------------------------------------------------------------
+# Add the analysis level to the inter-species RI estimates and retain
+# the variables required to match species pairs across datasets.
 RI_inter_species <- RI_inter_species %>%
   mutate(level = "location") %>%
   select(level, Location, species1, species2, RI, component_species1, component_species2, component_inter)
 
+# Define the inter-species pairs retained for the global RI estimates.
 species_pairs <- tibble::tribble(
   ~species1,    ~species2,
   "aberrans",   "indigo",
@@ -514,6 +625,8 @@ species_pairs <- tibble::tribble(
   "aberrans",   "puella"
 )
 
+# Calculate global mean prezygotic RI for each selected species pair by averaging
+# the corresponding location-level estimates.
 RI_all <- RI_inter_species %>%
   filter(level == "location") %>%
   filter(is.finite(RI)) %>%
@@ -529,6 +642,7 @@ RI_all <- RI_inter_species %>%
   ) %>%
   select(level, Location, species1, species2, RI)
 
+# Combine location-level and global inter-species RI estimates.
 RI <- bind_rows(
   RI_inter_species,
   bind_rows(
@@ -536,9 +650,21 @@ RI <- bind_rows(
   ) 
 )
 
+
+# ############################
+# INTERSECTIONS
+# ############################
+# Combine the phenotypic distances, genetic differentiation estimates
+# and reproductive isolation estimates using the shared species-pair,
+# location and analysis-level identifiers.
+# The resulting datasets provide the basis for examining the relationships
+# between phenotypic divergence, genetic differentiation and RI.
 message("\n========================================")
 message("INTERSECTIONS")
 message("========================================")
+
+# Combine the three measures into a single dataset for the
+# speciation hypercube analysis.
 speciation_hypercube_data <- pheno_distances_lda %>%
   dplyr::inner_join(
     geno_distances_fst,
@@ -561,6 +687,12 @@ speciation_hypercube_data <- pheno_distances_lda %>%
   mutate(distance_asso = RI)
 print(speciation_hypercube_data)
 
+
+# ------------------------------------------------------------
+# Prepare pairwise datasets for individual comparisons
+# ------------------------------------------------------------
+# Combine phenotypic and genetic distances, then separate the 
+# Greater Caribbean and within location species comparisons.
 pheno_geno_data_all <- pheno_distances_lda %>%
   dplyr::inner_join(
     geno_distances_fst,
@@ -585,6 +717,8 @@ pheno_geno_data_location <- pheno_distances_lda %>%
   ) %>%
   filter(level == "location")
 
+# Combine phenotypic distances with reproductive isolation estimates
+# for the Greater Caribbean and within location species comparisons.
 pheno_asso_data_all <- pheno_distances_lda %>%
   dplyr::inner_join(
     RI,
@@ -611,6 +745,8 @@ pheno_asso_data_location <- pheno_distances_lda %>%
   filter(level == "location") %>%
   mutate(distance_asso = RI)
 
+# Combine genetic differentiation with reproductive isolation estimates
+# for the Greater Caribbean and within location species comparisons.
 geno_asso_data_all <- geno_distances_fst %>%
   dplyr::inner_join(
     RI,
@@ -639,21 +775,41 @@ geno_asso_data_location <- geno_distances_fst %>%
   mutate(distance_asso = RI)
 
 
+# ############################
+# HYPERCUBE
+# ############################
+# Visualise the relationships between phenotypic divergence, genetic
+# differentiation and reproductive isolation in three-dimensional space.
+# Separate the Greater Caribbean and within location species comparisons
+# and generate corresponding three-dimensional scatterplots.
 message("\n========================================")
 message("HYPERCUBE")
 message("========================================")
+# Generate the interactive three-dimensional speciation hypercube using the
+# combined phenotype, genotype and RI estimates.
 # hypercube <- plot_speciation_hypercube(
 #   speciation_hypercube_data %>% filter(level == "location")
 # )
 # print(hypercube)
 
+
+# Extract Greater Caribbean and within location species pairs
+# for the 2D and 3D figure panels.
 data_location <- speciation_hypercube_data %>%
-  filter(level == "location")
+  filter(level == "location") #%>%
+  #mutate(distance_geno = (distance_geno / (1 - distance_geno)))
 
 data_all <- speciation_hypercube_data %>%
-  filter(level == "all")
+  filter(level == "all") #%>%
+  #mutate(distance_geno = distance_geno / (1 - distance_geno))
 
 
+# ------------------------------------------------------------
+# Within location 3D scatterplot
+# ------------------------------------------------------------
+# Plot phenotypic divergence, genetic differentiation and RI.
+# The vertical lines connect each observation to the reference plane.
+# The plot is captured as a grid object to allow further formatting.
 scatter_location <- scatterplot3d(
   data_location[, c(5, 6, 7)],
   pch = 16,
@@ -677,36 +833,41 @@ scatter_location <- scatterplot3d(
   cex.axis = 1.2
 )
 # title(main = "Between sympatric species", font.main = 2, cex.main = 1.3)
+
+# Convert the base R plot into a grid object for graphical editing.
 grid.echo()
 
+# Remove selected default grid lines and adjust the remaining
+# reference lines to improve the appearance of the three-dimensional plot.
 grid.gedit("graphics-plot-1-lines-4",
            gp = gpar(lwd = 0))
-
 grid.gedit("graphics-plot-1-lines-6",
            gp = gpar(lwd = 0))
-
 grid.gedit("graphics-plot-1-lines-10",
            gp = gpar(lwd = 0.2, lty = 2))
 grid.gedit("graphics-plot-1-lines-11",
            gp = gpar(lwd = 0.2, lty = 2))
 grid.gedit("graphics-plot-1-lines-12",
            gp = gpar(lwd = 0.2, lty = 2))
-grid.gedit(
-  "graphics-plot-1-lines-8",
-  gp = gpar(lwd = 0.2, lty = 2)
-)
+grid.gedit("graphics-plot-1-lines-8",
+           gp = gpar(lwd = 0.2, lty = 2))
 
-grid.gedit("graphics-plot-1-lines-2", gp = gpar(lwd = 3))
-grid.gedit("graphics-plot-1-lines-3", gp = gpar(lwd = 3))
+# Emphasise the main axes
+grid.gedit("graphics-plot-1-lines-2",
+           gp = gpar(lwd = 3))
+grid.gedit("graphics-plot-1-lines-3",
+           gp = gpar(lwd = 3))
 g <- grid.get("graphics-plot-1-lines-1")
 g$gp$lwd[1] <- 3
 grid.set("graphics-plot-1-lines-1", g)
 
+# Adjust the appearance of the plotted points.
 g_p <- grid.get("graphics-plot-1-points-1")
 g_p$gp$fontsize <- 18
 g_p$gp$alpha[1] <- 1
 grid.set("graphics-plot-1-points-1", g_p)
 
+# Add a label identifying the genetic differentiation axis.
 grid.text(
   "Genetic differentiation",
   x = unit(0.78, "npc"),
@@ -715,6 +876,8 @@ grid.text(
   gp = gpar(fontface = "bold",
             fontsize = 22)
 )
+
+# Capture the edited plot and export it as a high-resolution PNG.
 scatter_location <- grid.grab(
   wrap = TRUE
 )
@@ -728,6 +891,12 @@ grid.draw(scatter_location)
 dev.off()
 dev.off()
 
+# ------------------------------------------------------------
+# Within location 2D plot
+# ------------------------------------------------------------
+# Generate the two-dimensional plot showing the relationship between
+# phenotypic divergence and genetic differentiation, with RI represented
+# by colour. Species pairs and locations are labelled in the plot.
 p_pheno_geno_location <- plot_speciation_paper(
   data = speciation_hypercube_data,
   species_meta = species_info,
@@ -742,8 +911,10 @@ p_pheno_geno_location <- plot_speciation_paper(
   legend_bottom_right = FALSE,
   panel = "location"
 )
-p_pheno_geno_location
+# p_pheno_geno_location
 
+# Alternative plots showing the relationships between phenotypic
+# divergence, genetic differentiation and RI separately.
 # p_pheno_asso_location <- plot_speciation_paper(
 #   speciation_hypercube_data,
 #   species_meta = species_info,
@@ -777,6 +948,11 @@ p_pheno_geno_location
 # p_geno_asso_location
 
 
+# ------------------------------------------------------------
+# Greater Caribbean 3D scatterplot
+# ------------------------------------------------------------
+# Generate the equivalent 3D scatterplot using the
+# Greater Caribbean species-pairs.
 scatter_all <- scatterplot3d(
   data_all[, c(5, 6, 7)],
   pch = 15,
@@ -800,35 +976,39 @@ scatter_all <- scatterplot3d(
   cex.axis = 1.2
 )
 # title(main = "Between species", font.main = 2, cex.main = 1.3)
+
+# Convert the base R plot into a grid object for graphical editing.
 grid.echo()
 
+# Remove selected default grid lines and adjust the remaining
+# reference lines to improve the appearance of the three-dimensional plot.
 grid.gedit("graphics-plot-1-lines-4",
            gp = gpar(lwd = 0))
-
 grid.gedit("graphics-plot-1-lines-6",
            gp = gpar(lwd = 0))
-
 grid.gedit("graphics-plot-1-lines-10",
            gp = gpar(lwd = 0.2, lty = 2))
 grid.gedit("graphics-plot-1-lines-11",
            gp = gpar(lwd = 0.2, lty = 2))
 grid.gedit("graphics-plot-1-lines-12",
            gp = gpar(lwd = 0.2, lty = 2))
-grid.gedit(
-  "graphics-plot-1-lines-8",
-  gp = gpar(lwd = 0.2, lty = 2)
-)
+grid.gedit("graphics-plot-1-lines-8",
+           gp = gpar(lwd = 0.2, lty = 2))
 
+# Emphasise the main axes
 grid.gedit("graphics-plot-1-lines-2", gp = gpar(lwd = 3))
 grid.gedit("graphics-plot-1-lines-3", gp = gpar(lwd = 3))
 g <- grid.get("graphics-plot-1-lines-1")
 g$gp$lwd[1] <- 3
 grid.set("graphics-plot-1-lines-1", g)
 
+# Adjust the appearance of the plotted points.
 g_p <- grid.get("graphics-plot-1-points-1")
 g_p$gp$fontsize <- 18
 g_p$gp$alpha[1] <- 1
 grid.set("graphics-plot-1-points-1", g_p)
+
+# Add a label identifying the genetic differentiation axis.
 grid.text(
   "Genetic differentiation",
   x = unit(0.78, "npc"),
@@ -837,6 +1017,8 @@ grid.text(
   gp = gpar(fontface = "bold",
             fontsize = 22)
 )
+
+# Capture the edited plot and export it as a high-resolution PNG.
 scatter_all <- grid.grab(
   wrap = TRUE
 )
@@ -850,6 +1032,12 @@ grid.draw(scatter_all)
 dev.off()
 dev.off()
 
+
+# ------------------------------------------------------------
+# Greater Caribbean 2D plot
+# ------------------------------------------------------------
+# Generate the global version of the phenotype-genotype relationship plot.
+# Species pairs are labelled, while individual locations are not displayed.
 p_pheno_geno_all <- plot_speciation_paper(
   speciation_hypercube_data,
   species_meta = species_info,
@@ -864,8 +1052,10 @@ p_pheno_geno_all <- plot_speciation_paper(
   legend_bottom_right = FALSE,
   panel = "all"
 )
-p_pheno_geno_all
+# p_pheno_geno_all
 
+# Alternative plots showing the relationships between phenotypic
+# divergence, genetic differentiation and RI separately.
 # p_pheno_asso_all <- plot_speciation_paper(
 #   speciation_hypercube_data,
 #   species_meta = species_info,
@@ -902,16 +1092,13 @@ p_pheno_geno_all
 # ############################
 # FINAL PLOTS
 # ############################
-########## FIGURE 3 #################### 
-# figure3_bottom <- plot_grid(
-#   p_pheno_asso_location,
-#   p_geno_asso_location,
-#   ncol = 2,
-#   labels = c("(b)", "(c)"),
-#   scale = 0.95
-# )
+# Assemble the main and supplementary figures using the plots generated
+# above. Figure dimensions and resolution are specified in each ggsave() call.
 
-figure4 <- ggarrange(
+########## FIGURE 3 ############ 
+# Combine the within locations and Greater Caribeean phenotype-genotype-RI plots
+# into the main figure, with separate panels for each.
+figure3 <- ggarrange(
   p_pheno_geno_location,
   NULL,
   p_pheno_geno_all,
@@ -922,8 +1109,8 @@ figure4 <- ggarrange(
 )
 
 ggsave(
-  filename = file.path(figure_path, "Fig4_cube_raw.png"),
-  plot = figure4,
+  filename = file.path(figure_path, "Fig3_cube_raw.png"),
+  plot = figure3,
   width = 16,
   height = 23,
   units = "in",
@@ -932,7 +1119,17 @@ ggsave(
 )
 
 
-########## FIGURE S21 ###################
+########## FIGURE S22 ############
+# Generate supplementary correlation plots showing the pairwise
+# relationships between phenotypic divergence, genetic differentiation
+# and reproductive isolation.
+# The three comparisons are presented separately for the global dataset
+# and the location-level datasets.
+
+# ------------------------------------------------------------
+# Greater Caribbean pairwise relationships
+# ------------------------------------------------------------
+# Phenotypic divergence versus genetic differentiation.
 p_pheno_geno_all_2 <- plot_speciation_paper(
   pheno_geno_data_all,
   species_meta = species_info,
@@ -947,8 +1144,9 @@ p_pheno_geno_all_2 <- plot_speciation_paper(
   legend_bottom_right = FALSE,
   panel = "all"
 )
-p_pheno_geno_all_2
+# p_pheno_geno_all_2
 
+# Phenotypic divergence versus reproductive isolation.
 p_pheno_asso_all_2 <- plot_speciation_paper(
   pheno_asso_data_all,
   species_meta = species_info,
@@ -963,8 +1161,9 @@ p_pheno_asso_all_2 <- plot_speciation_paper(
   legend_bottom_right = FALSE,
   panel = "all"
 )
-p_pheno_asso_all_2
+# p_pheno_asso_all_2
 
+# Genetic differentiation versus reproductive isolation.
 p_geno_asso_all_2 <- plot_speciation_paper(
   geno_asso_data_all,
   species_meta = species_info,
@@ -979,8 +1178,9 @@ p_geno_asso_all_2 <- plot_speciation_paper(
   legend_bottom_right = TRUE,
   panel = "all"
 )
-p_geno_asso_all_2
+# p_geno_asso_all_2
 
+# Arrange the three global comparisons vertically and label each panel.
 all <- plot_grid(
   p_pheno_geno_all_2,
   p_pheno_asso_all_2,
@@ -989,8 +1189,12 @@ all <- plot_grid(
   labels = c("(a)", "(b)", "(c)"),
   label_size = 24
 )
-all
+# all
 
+# ------------------------------------------------------------
+# Within location pairwise relationships
+# ------------------------------------------------------------
+# Phenotypic divergence versus genetic differentiation.
 p_pheno_geno_loc_2 <- plot_speciation_paper(
   pheno_geno_data_location,
   species_meta = species_info,
@@ -1005,8 +1209,9 @@ p_pheno_geno_loc_2 <- plot_speciation_paper(
   legend_bottom_right = FALSE,
   panel = "location"
 )
-p_pheno_geno_loc_2
+# p_pheno_geno_loc_2
 
+# Phenotypic divergence versus reproductive isolation.
 p_pheno_asso_loc_2 <- plot_speciation_paper(
   pheno_asso_data_location,
   species_meta = species_info,
@@ -1021,8 +1226,9 @@ p_pheno_asso_loc_2 <- plot_speciation_paper(
   legend_bottom_right = FALSE,
   panel = "location"
 )
-p_pheno_asso_loc_2
+# p_pheno_asso_loc_2
 
+# Genetic differentiation versus reproductive isolation.
 p_geno_asso_loc_2 <- plot_speciation_paper(
   geno_asso_data_location,
   species_meta = species_info,
@@ -1037,17 +1243,23 @@ p_geno_asso_loc_2 <- plot_speciation_paper(
   legend_bottom_right = TRUE,
   panel = "location"
 )
-p_geno_asso_loc_2
+# p_geno_asso_loc_2
 
+# Arrange the three location-level comparisons vertically.
 loc <- plot_grid(
   p_pheno_geno_loc_2,
   p_pheno_asso_loc_2,
   p_geno_asso_loc_2,
   nrow = 3
 )
-loc
+# loc
 
-figureS21 <- ggarrange(
+# ------------------------------------------------------------
+# Assemble and save supplementary Figure S22
+# ------------------------------------------------------------
+# Place the Greater Caribbean and within location correlation panels
+# side by side to facilitate comparison between the two.
+figureS22 <- ggarrange(
   all,
   loc,
   ncol = 2,
@@ -1055,12 +1267,11 @@ figureS21 <- ggarrange(
 )
 
 ggsave(
-  filename = file.path(figure_path, "FigS21_correlations.png"),
-  plot = figureS21,
+  filename = file.path(figure_path, "FigS22_correlations.png"),
+  plot = figureS22,
   width = 17,
   height = 22,
   units = "in",
   dpi = 300,
   type = "cairo-png"
 )
-

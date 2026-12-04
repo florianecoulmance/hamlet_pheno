@@ -2,16 +2,20 @@
 # by: Floriane Coulmance: 05/03/2024
 # code adapted from: 
 # https://doi.org/10.1111/mec.17047
-# usage: 
-# python3 phenotype_continuous.py <IMAGE_PATH> <MASK_PATH> <COLOR_SPACE> <OUTPUT_PATH> <FIGURE_PATH> <MASK_LABEL> <DATA_LABEL>
-# ----------------------------------------------------------------------------------------------
-# IMAGE_PATH : "~/images"
-# MASK_PATH : "~/metadata/full_mask.tif"
-# COLOR_SPACE : LAB
-# OUTPUT_PATH : "~/1_phenotyping/pca"
-# FIGURE_PATH : "~/1_phenotyping/heatmaps"
-# MASK_LABEL : fullm
-# DATA_LABEL : 
+# Usage:
+# python3 phenotyping.py <IMAGE_PATH> <MASK_PATH> <COLOR_SPACE>
+#                        <OUTPUT_PATH> <FIGURE_PATH> <MASK_LABEL>
+#                        <SPECIES_LABEL> <LOCATION_LABEL> <DATASET_LABEL>
+#
+# IMAGE_PATH      : Path to pre=processed (colour corrected and aligned) images
+# MASK_PATH       : Path to the image mask
+# COLOR_SPACE     : Colour space (LAB, RGB, HSV, L, A, B or AB)
+# OUTPUT_PATH     : Directory for PCA results
+# FIGURE_PATH     : Directory for heatmap figures
+# MASK_LABEL      : Mask identifier
+# SPECIES_LABEL   : Species to analyse (e.g. pue or all)
+# LOCATION_LABEL  : Geographic location to analyse (e.g. boc or all)
+# DATASET_LABEL   : Dataset identifier used for output filenames
 # ----------------------------------------------------------------------------------------------
 
 
